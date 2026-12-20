@@ -8,4 +8,4 @@ use Rattle.std.crate.needs {𝓁} as needs
 
 pub net-tcp-impl-TcpListener-bind_with_backlog-bind_to-effects :
     needs.net-tcp-impl-TcpListener-bind_with_backlog-bind_to-effects-goal
-net-tcp-impl-TcpListener-bind_with_backlog-bind_to-effects generics known = grind_qf
+net-tcp-impl-TcpListener-bind_with_backlog-bind_to-effects generics known = grind
