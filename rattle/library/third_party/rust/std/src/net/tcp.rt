@@ -343,7 +343,12 @@ impl TcpListener {
     pub fn bind_with_backlog<A: ToSocketAddrs>(
         addresses: A,
         backlog: u32,
-    ) -> io::Result<TcpListener> {
+    ) -> io::Result<TcpListener>
+        ensures {
+            (backlog > 0x7fff_ffff) →
+                result ≡ Err specs.errors.invalid_input_tag
+        }
+    {
         if backlog > 0x7fff_ffff {
             return Err(Error::from(io::ErrorKind::InvalidInput));
         }

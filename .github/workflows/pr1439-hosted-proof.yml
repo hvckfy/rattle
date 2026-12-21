@@ -34,7 +34,7 @@ jobs:
           cache-proofs: 'false'
           swap-gb: '16'
 
-      - name: Verify the isolated backlog effects proof
+      - name: Verify the isolated backlog effects proof and range property
         shell: bash
         env:
           PINNED_COMPILER: ${{ steps.rattle.outputs.rattle }}
@@ -52,6 +52,14 @@ jobs:
             "$subject/rattle/library/std/proofs/System/Net.antt"
           install -D -m 644 "$GITHUB_WORKSPACE/rattle/library/std/proofs/System/Net/Tcp.antt" \
             "$subject/rattle/library/std/proofs/System/Net/Tcp.antt"
+          install -D -m 644 "$GITHUB_WORKSPACE/rattle/library/std/specs/Allows.antt" \
+            "$subject/rattle/library/std/specs/Allows.antt"
+          install -D -m 644 "$GITHUB_WORKSPACE/rattle/library/std/specs/System/Io/Errors.antt" \
+            "$subject/rattle/library/std/specs/System/Io/Errors.antt"
+          install -D -m 644 "$GITHUB_WORKSPACE/rattle/library/third_party/rust/std/src/io/error.rt" \
+            "$subject/rattle/library/third_party/rust/std/src/io/error.rt"
+          install -D -m 644 "$GITHUB_WORKSPACE/rattle/library/third_party/rust/std/src/net/tcp.rt" \
+            "$subject/rattle/library/third_party/rust/std/src/net/tcp.rt"
           {
             printf 'workflow_commit=%s\n' "$GITHUB_SHA"
             printf 'subject_commit=%s\n' "$(git -C "$subject" rev-parse HEAD)"
