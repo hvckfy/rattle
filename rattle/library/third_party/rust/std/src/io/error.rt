@@ -16,8 +16,8 @@ const INTERRUPTED: i32 = 4;
 
 pub type Result<T> = core::result::Result<T, Error>;
 
-/// Why reading or writing failed. Contracts use Linux error numbers plus tags for synthetic kinds.
-/// `NotFound` and `Interrupted` use tags 2 and 4; synthetic `InvalidInput` has a distinct tag.
+/// Why reading or writing failed. A contract sees Linux's number for it, or 0 if it has none.
+/// One whose kind is `NotFound` or `Interrupted` has that error's number, 2 or 4.
 #[derive(Drop)]
 pub struct Error(Cause<'static>);
 
@@ -88,6 +88,13 @@ pub(crate) fn described(answer: core::result::Result<usize, Errno>) -> Result<us
 }
 
 impl Error {
+    pub(crate) fn invalid_input() -> Error
+        ensures { result ≡ 0 }
+        ensures* { specs.fact (specs.errors.IsSyntheticInvalidInput result-mir) }
+    {
+        Error(Cause::Kind(ErrorKind::InvalidInput))
+    }
+
     /// This keeps only the text of the error or message. It panics if showing that fails.
     pub fn new<E: Display + Debug + Drop>(kind: ErrorKind, error: E) -> Error
         ensures { result ≡ specs.errors.kind_number kind }
@@ -166,8 +173,7 @@ impl Error {
     pub fn raw_os_error(&self) -> Option<i32>
         ensures {
             (specs.io.error_number result ≡ self.now)
-            ⊎ ((result ≡ None) ×
-                ((self.now ≡ 2) ⊎ (self.now ≡ 4) ⊎ (self.now ≡ specs.errors.invalid_input_tag)))
+            ⊎ ((result ≡ None) × ((self.now ≡ 2) ⊎ (self.now ≡ 4)))
         }
     {
         match &self.0 {

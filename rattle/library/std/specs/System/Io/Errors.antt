@@ -1,29 +1,36 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What an error's number says of its kind. It distinguishes three kinds from the others.
+-- What an error's number says of its kind. It tells only two kinds from the others.
 
 from Prim.Native.Nat use ℕ
 from Rattle.std.types use io-error_kind-ErrorKind as ErrorKind
-from std.Logic use ◌↔◌, ◌⊎◌
+from RattleLanguage.Value use Value, aggregate, next_value, no_values
+from std.Logic use ◌↔◌
 from std.Path use ◌≡◌
 
--- The contract tag for an error that has only a kind.
--- This tag is above every positive i32 errno and cannot be a raw Linux error number.
-abbrev pub invalid_input_tag : ℕ
-invalid_input_tag = 4_294_967_318
-
+-- The number of an error that has only a kind.
 abbrev pub kind_number : ErrorKind → ℕ
 kind_number ErrorKind.NotFound = 2
 kind_number ErrorKind.Interrupted = 4
-kind_number ErrorKind.InvalidInput = invalid_input_tag
 kind_number _ = 0
 
 abbrev pub IsKindOf : (error : ℕ) → ErrorKind → Type 0
 IsKindOf error kind =
-    ((kind ≡ ErrorKind.NotFound) ↔ (error ≡ 2)) ×
-    ((kind ≡ ErrorKind.Interrupted) ↔ (error ≡ 4)) ×
-    ((kind ≡ ErrorKind.InvalidInput) ↔ ((error ≡ 22) ⊎ (error ≡ invalid_input_tag)))
+    ((kind ≡ ErrorKind.NotFound) ↔ (error ≡ 2)) × ((kind ≡ ErrorKind.Interrupted) ↔ (error ≡ 4))
 
 abbrev pub IsNotFound : (error : ℕ) → Type 0
 IsNotFound error = error ≡ 2
+
+-- On a typed Error MIR value, match Error(Cause::Kind(ErrorKind::InvalidInput)).
+-- MIR numbers variants in declaration order, independently of the numeric Error model.
+abbrev pub IsSyntheticInvalidInput : Value → Type 0
+IsSyntheticInvalidInput (aggregate _ wrapper (next_value
+    (aggregate _ cause (next_value (aggregate _ kind no_values) no_values)) no_values)) =
+    (wrapper ≡ 0) × (cause ≡ 1) × (kind ≡ 19)
+IsSyntheticInvalidInput _ = ⊥
+
+abbrev pub IsErrSyntheticInvalidInput : Value → Type 0
+IsErrSyntheticInvalidInput (aggregate _ tag (next_value error no_values)) =
+    (tag ≡ 1) × IsSyntheticInvalidInput error
+IsErrSyntheticInvalidInput _ = ⊥

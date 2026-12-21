@@ -344,13 +344,11 @@ impl TcpListener {
         addresses: A,
         backlog: u32,
     ) -> io::Result<TcpListener>
-        ensures {
-            (backlog > 0x7fff_ffff) →
-                result ≡ Err specs.errors.invalid_input_tag
-        }
+        ensures { (backlog > 0x7fff_ffff) → result ≡ Err 0 }
+        ensures* { specs.fact ((backlog > 0x7fff_ffff) → specs.errors.IsErrSyntheticInvalidInput result-mir) }
     {
         if backlog > 0x7fff_ffff {
-            return Err(Error::from(io::ErrorKind::InvalidInput));
+            return Err(Error::invalid_input());
         }
         let mut last = unresolved();
         for address in addresses.to_socket_addrs()? {

@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [baseline, errors-spec-only, error-source-only, errors-pair]
+        trial: [baseline-cursor, candidate-cursor, constructor, backlog, caller, stdlib-build, tcp-build, tcp-loopback]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -38,12 +38,12 @@ jobs:
           cache-proofs: 'false'
           swap-gb: '16'
 
-      - name: Prepare and record the isolated Cursor diagnostic source
+      - name: Prepare and record the exact trial source
         shell: bash
         env:
           PINNED_COMPILER: ${{ steps.rattle.outputs.rattle }}
           SUBJECT_SHA: 262290d69281dec880152565dd36344197a6bf46
-          SOURCE: ${{ matrix.source }}
+          TRIAL: ${{ matrix.trial }}
           USE_BAZEL_VERSION: '9.4.0'
         run: |
           set -euo pipefail
@@ -53,48 +53,60 @@ jobs:
           exec > >(tee "$out/provenance.log") 2>&1
           trap 'printf "exit=%s\n" "$?" > "$out/prepare.exit"' EXIT
           printf 'variant=%s\nworkflow_commit=%s\nsubject_commit=%s\ncompiler_commit=%s\n' \
-            "$SOURCE" "$GITHUB_SHA" "$SUBJECT_SHA" 3237c1496bb7566637d2bacf51c67d8c984d4e56
+            "$TRIAL" "$GITHUB_SHA" "$SUBJECT_SHA" 3237c1496bb7566637d2bacf51c67d8c984d4e56
           set -x
           test "$(git -C "$subject" rev-parse HEAD)" = "$SUBJECT_SHA"
           test "$(cat "$subject/rattle/.bazelversion")" = 9.3.1
           install -D -m 755 "$PINNED_COMPILER" "$subject/rattle/build/rattle"
           spec=rattle/library/std/specs/System/Io/Errors.antt
           src=rattle/library/third_party/rust/std/src/io/error.rt
-          case "$SOURCE" in
-            baseline) paths=() ;;
-            errors-spec-only) paths=("$spec") ;;
-            error-source-only) paths=("$src") ;;
-            errors-pair) paths=("$spec" "$src") ;;
-            *) exit 2 ;;
-          esac
+          paths=()
+          if [[ "$TRIAL" != baseline-cursor ]]; then
+            paths=("$spec" "$src" rattle/library/third_party/rust/std/src/net/tcp.rt
+              rattle/library/std/specs/Allows.antt rattle/library/std/proofs/System/Net.antt
+              rattle/library/std/proofs/System/Net/Tcp.antt)
+          fi
           for path in "${paths[@]}"; do
             install -D -m 644 "$GITHUB_WORKSPACE/$path" "$subject/$path"
+            git -C "$subject" add -N -- "$path"
           done
           cd "$subject"
           git status --short
           git diff --binary > "$out/source.patch"
-          sha256sum "$spec" "$src" rattle/build/rattle
+          sha256sum "${paths[@]}" rattle/build/rattle
           cd rattle
           test "$(bazel --version)" = 'bazel 9.4.0'
 
-      - name: Run the focused Cursor trial
+      - name: Run ${{ matrix.trial }}
         shell: bash
         working-directory: subject/rattle
         env:
           USE_BAZEL_VERSION: '9.4.0'
+          TRIAL: ${{ matrix.trial }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/rattle-pr1439-proof"
-          trap 'printf "exit=%s\n" "$?" > "$out/cursor-dev.exit"' EXIT
-          exec > >(tee "$out/cursor-dev.log") 2>&1
+          trap 'printf "exit=%s\n" "$?" > "$out/$TRIAL.exit"' EXIT
+          exec > >(tee "$out/$TRIAL.log") 2>&1
+          dev=(run --define=checked=off //library/std:std.dev -- --only)
+          case "$TRIAL" in
+            *-cursor) args=("${dev[@]}" io-cursor-impl-Cursor-T-2-go_from) ;;
+            constructor) args=("${dev[@]}" io-error-impl-Error-invalid_input) ;;
+            backlog) args=("${dev[@]}" net-tcp-impl-TcpListener-bind_with_backlog) ;;
+            caller) args=(run --define=checked=off //tests/programs/linux/tcp:tcp.dev -- --only custom_backlog) ;;
+            stdlib-build) args=(build --define=checked=off //library/std:std) ;;
+            tcp-build) args=(build --define=checked=off //tests/programs/linux/tcp:tcp) ;;
+            tcp-loopback) args=(test --define=checked=off --test_output=all //tests/programs/linux/tcp:tcp_test) ;;
+            *) exit 2 ;;
+          esac
           set -x
-          bazel --batch run --define=checked=off //library/std:std.dev -- --only io-cursor-impl-Cursor-T-2-go_from
+          bazel --batch "${args[@]}"
 
       - name: Retain proof logs and provenance
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rattle-pr1439-cursor-${{ matrix.source }}-${{ github.run_attempt }}
+          name: rattle-pr1439-${{ matrix.trial }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/rattle-pr1439-proof/
           retention-days: 30
           if-no-files-found: warn
