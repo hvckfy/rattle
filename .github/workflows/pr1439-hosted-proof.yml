@@ -80,7 +80,7 @@ jobs:
 
           failed=0
           run_check stdlib-build bazel --batch build --define=checked=off //library/std:std || failed=1
-          run_check backlog-dev bazel --batch run --define=checked=off //library/std:std.dev -- --only bind_with_backlog || failed=1
+          run_check backlog-dev bazel --batch run --define=checked=off //library/std:std.dev -- --only net-tcp-impl-TcpListener-bind_with_backlog || failed=1
           run_check tcp-build bazel --batch build --define=checked=off //tests/programs/linux/tcp:tcp || failed=1
           run_check tcp-loopback bazel --batch test --define=checked=off --test_output=all //tests/programs/linux/tcp:tcp_test || failed=1
 
