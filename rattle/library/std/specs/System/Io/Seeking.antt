@@ -4,6 +4,7 @@
 -- What `Seek` does.
 
 from Prim.Native.Nat use ℕ, ◌^◌
+from Rattle.std.specs.System.Io.Errors use invalid_input
 from Rattle.std.specs.System.Io.Memory use Cursor, at
 from Rattle.std.specs.System.Io.Streams use Answer, Giving, without_value
 from Rattle.std.types use io-seek-SeekFrom as SeekFrom
@@ -36,7 +37,7 @@ mod _ {T : Type 0} where
   abbrev pub Lands : (target : ℤ) → Giving (Cursor T) ℕ
   Lands target before (Ok position) after = (pos position ≡ target) × (after ≡ at before position)
   Lands target before (Err error) after =
-      (target <ℤ pos 0 ⊎ pos (2 ^ 64) ≤ℤ target) × (error ≡ 0) × (after ≡ before)
+      (target <ℤ pos 0 ⊎ pos (2 ^ 64) ≤ℤ target) × (error ≡ invalid_input) × (after ≡ before)
 
   abbrev pub Shifts :
       (before : Cursor T) (offset : ℤ) → Answer (Unit {0}) → (after : Cursor T) → Type 0

@@ -331,19 +331,27 @@ impl TcpListener {
     #[never_panics]
     #[unconfined]
     pub fn bind<A: ToSocketAddrs>(addresses: A) -> io::Result<TcpListener> {
-        TcpListener::bind_with_backlog(addresses, DEFAULT_BACKLOG)
+        TcpListener::bind_with_backlog(&addresses, DEFAULT_BACKLOG)
     }
 
     /// Like `bind`, but requests a specific queue length for connections awaiting accept.
-    /// Linux may cap this value at `somaxconn`. Values above the signed 32-bit
-    /// range are rejected before address resolution.
+    /// Linux may cap this value at `somaxconn`. For values above `0x7fff_ffff`,
+    /// this method returns `InvalidInput` without calling `to_socket_addrs` or setting up a listener.
     #[partial]
-    #[never_panics]
     #[unconfined]
     pub fn bind_with_backlog<A: ToSocketAddrs>(
-        addresses: A,
+        addresses: &A,
         backlog: u32,
-    ) -> io::Result<TcpListener> {
+    ) -> io::Result<TcpListener>
+        ensures { 0x7fff_ffff < backlog → result ≡ Err specs.errors.invalid_input }
+        total_if { 0x7fff_ffff < backlog }
+        panics_only_if { backlog ≤ 0x7fff_ffff × bounds-panic }
+        spec {
+            λ run. limited_to
+                (λ _ _ backlog. all_but system_calls ∪ only_if (Lift (backlog ≤ 0x7fff_ffff)) any_effects)
+                this-clauses run
+        }
+    {
         if backlog > 0x7fff_ffff {
             return Err(Error::from(io::ErrorKind::InvalidInput));
         }

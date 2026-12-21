@@ -2,8 +2,10 @@
 
 #![dialect(Rust)]
 
+use std::cell::Cell;
 use std::io::{self, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::iter::Once;
+use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::os::fd::AsRawFd;
 use std::os::linux;
 
@@ -50,16 +52,59 @@ fn connect() -> io::Result<(TcpStream, TcpStream)> {
     Ok((client, server))
 }
 
-fn custom_backlog() -> io::Result<()> {
-    let listener = TcpListener::bind_with_backlog("127.0.0.1:0", 4096)?;
+struct Probe(Cell<bool>);
+
+impl ToSocketAddrs for Probe {
+    type Iter = Once<SocketAddr>;
+
+    fn to_socket_addrs(&self) -> io::Result<Self::Iter> {
+        self.0.set(true);
+        Err(io::Error::from(io::ErrorKind::NotFound))
+    }
+}
+
+ghost { from Rattle.std.types use io-error_kind-ErrorKind as ErrorKind };
+ghost { from Rattle.std.specs.System.Io.Errors use invalid_input };
+
+#[unconfined]
+fn rejected_backlog<A: ToSocketAddrs>(address: &A, backlog: u32) -> io::Result<TcpListener>
+    requires { 0x7fff_ffff < backlog }
+    ensures { result ≡ Err invalid_input }
+    total_if { ⊤ }
+    panics_only_if { ⊥ }
+    spec { λ run. limited_to (λ _ _ _. all_but system_calls) this-clauses run }
+{
+    TcpListener::bind_with_backlog(address, backlog)
+}
+
+#[total]
+#[unconfined]
+fn rejection_details(address: &Probe, backlog: u32) -> (Option<io::ErrorKind>, Option<i32>)
+    requires { 0x7fff_ffff < backlog }
+    ensures { result.0 ≡ Some ErrorKind.InvalidInput }
+{
+    match rejected_backlog(address, backlog) {
+        Err(error) => (Some(error.kind()), error.raw_os_error()),
+        Ok(_) => (None, None),
+    }
+}
+
+fn listen_with(backlog: u32) -> io::Result<()> {
+    let listener = TcpListener::bind_with_backlog(&"127.0.0.1:0", backlog)?;
     let _client = TcpStream::connect(listener.local_addr()?)?;
     let _accepted = listener.accept()?;
+    Ok(())
+}
 
-    match TcpListener::bind_with_backlog("127.0.0.1:0", 0x8000_0000) {
-        Err(error) if error.kind() == io::ErrorKind::InvalidInput => Ok(()),
-        Err(error) => Err(error),
-        Ok(_) => Err(io::Error::from(io::ErrorKind::InvalidData)),
-    }
+fn custom_backlog() -> io::Result<()> {
+    listen_with(4096)?;
+    listen_with(0x7fff_ffff)?;
+    let probe = Probe(Cell::new(false));
+    let expected = (Some(io::ErrorKind::InvalidInput), None);
+    assert_eq!(rejection_details(&probe, 0x8000_0000), expected);
+    assert_eq!(rejection_details(&probe, u32::MAX), expected);
+    assert!(!probe.0.get());
+    Ok(())
 }
 
 fn tune() -> io::Result<()> {

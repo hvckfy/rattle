@@ -1,1 +1,9 @@
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.std.specs.System.Io.Errors use IsKindOf, invalid_input
+from Rattle.std.types use io-error_kind-ErrorKind as ErrorKind
+from std.Path use refl, ◌≡◌
+
+pub invalid_backlog_kind : (kind : ErrorKind) → IsKindOf invalid_input kind → kind ≡ ErrorKind.InvalidInput
+invalid_backlog_kind _ observed = observed.2.1 refl
+
+pub ruleset default_tactic = (auto, invalid_backlog_kind)
