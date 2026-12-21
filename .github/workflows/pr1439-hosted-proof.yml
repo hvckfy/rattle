@@ -34,7 +34,7 @@ jobs:
           cache-proofs: 'false'
           swap-gb: '16'
 
-      - name: Build stdlib and inspect generated backlog proof obligations
+      - name: Verify the isolated backlog effects proof
         shell: bash
         env:
           PINNED_COMPILER: ${{ steps.rattle.outputs.rattle }}
@@ -48,6 +48,10 @@ jobs:
           test "$(git -C "$subject" rev-parse HEAD)" = "$SUBJECT_SHA"
           test "$(cat "$subject/rattle/.bazelversion")" = 9.3.1
           install -D -m 755 "$PINNED_COMPILER" "$subject/rattle/build/rattle"
+          install -D -m 644 "$GITHUB_WORKSPACE/rattle/library/std/proofs/System/Net.antt" \
+            "$subject/rattle/library/std/proofs/System/Net.antt"
+          install -D -m 644 "$GITHUB_WORKSPACE/rattle/library/std/proofs/System/Net/Tcp.antt" \
+            "$subject/rattle/library/std/proofs/System/Net/Tcp.antt"
           {
             printf 'workflow_commit=%s\n' "$GITHUB_SHA"
             printf 'subject_commit=%s\n' "$(git -C "$subject" rev-parse HEAD)"
