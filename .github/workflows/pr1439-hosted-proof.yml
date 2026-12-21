@@ -1,0 +1,100 @@
+name: Rattle PR 1439 hosted proof check
+
+on:
+  push:
+    branches:
+      - ci/pr1439-hosted-proof
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Check out the exact PR source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: hvckfy/rattle
+          ref: 262290d69281dec880152565dd36344197a6bf46
+          path: subject
+          persist-credentials: false
+
+      - name: Install the pinned prebuilt Rattle compiler
+        id: rattle
+        uses: CS21B043/setup-rattle@904e1c6fca6a3562a1964d2b281451dd12ba0316 # v1.0.2
+        with:
+          commit: 3237c1496bb7566637d2bacf51c67d8c984d4e56
+          sources: 'false'
+          cache-proofs: 'false'
+          swap-gb: '16'
+
+      - name: Build stdlib and inspect generated backlog proof obligations
+        shell: bash
+        env:
+          PINNED_COMPILER: ${{ steps.rattle.outputs.rattle }}
+          SUBJECT_SHA: 262290d69281dec880152565dd36344197a6bf46
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/rattle-pr1439-proof"
+          mkdir -p "$out"
+          subject="$GITHUB_WORKSPACE/subject"
+
+          test "$(git -C "$subject" rev-parse HEAD)" = "$SUBJECT_SHA"
+          test "$(cat "$subject/rattle/.bazelversion")" = 9.3.1
+          install -D -m 755 "$PINNED_COMPILER" "$subject/rattle/build/rattle"
+          {
+            printf 'workflow_commit=%s\n' "$GITHUB_SHA"
+            printf 'subject_commit=%s\n' "$(git -C "$subject" rev-parse HEAD)"
+            printf 'compiler_commit=%s\n' 3237c1496bb7566637d2bacf51c67d8c984d4e56
+            printf 'compiler_path=%s\n' "$PINNED_COMPILER"
+            sha256sum "$subject/rattle/build/rattle"
+            printf 'bazel_version=%s\n' "$(bazel --version)"
+            printf 'tcp_source_link=%s\n' "$(readlink "$subject/rattle/library/std/src/net/tcp.rt")"
+            git -C "$subject" status --short
+          } > "$out/provenance.log"
+
+          run_check() {
+            name="$1"
+            shift
+            log="$out/$name.log"
+            {
+              printf '$'
+              printf ' %q' "$@"
+              printf '\n'
+            } > "$log"
+            if (cd "$subject/rattle" && "$@") >> "$log" 2>&1; then
+              printf 'exit=0\n' > "$out/$name.exit"
+              return 0
+            else
+              result=$?
+              printf 'exit=%s\n' "$result" > "$out/$name.exit"
+              return "$result"
+            fi
+          }
+
+          failed=0
+          run_check stdlib-build bazel --batch build --define=checked=off //library/std:std || failed=1
+          run_check backlog-dev bazel --batch run --define=checked=off //library/std:std.dev -- --only bind_with_backlog || failed=1
+          run_check tcp-build bazel --batch build --define=checked=off //tests/programs/linux/tcp:tcp || failed=1
+          run_check tcp-loopback bazel --batch test --define=checked=off --test_output=all //tests/programs/linux/tcp:tcp_test || failed=1
+
+          for log in "$out"/*.log; do
+            printf '\n===== %s =====\n' "$(basename "$log")"
+            tail -n 160 "$log"
+          done
+          exit "$failed"
+
+      - name: Retain proof logs and provenance
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rattle-pr1439-hosted-proof-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rattle-pr1439-proof/
+          retention-days: 30
+          if-no-files-found: warn
